@@ -404,7 +404,9 @@ These should be proactive app-side controls, not AWS Budget alerts.
 
 ## Reconciliation notes
 
-Recorded cost is an estimate, not guaranteed invoice truth.
+We estimate cost at write time using reported tokens in each bucket multiplied by
+its non-promotional unit price. We accept differences from the provider bill due
+to promotions or price changes; they do not suspend inference.
 
 Expected gaps:
 

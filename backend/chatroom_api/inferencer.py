@@ -4,7 +4,7 @@ from typing import Callable
 
 from chatroom_api import bedrock_client, openai_client
 from chatroom_api.errors import InferenceError
-from chatroom_api.pricing import openai_pricing_expired, resolve_pricing
+from chatroom_api.pricing import resolve_pricing
 
 
 def invoke_speak_tool(model_id: str, system_prompt: str | list[dict], messages: list[dict], *,
@@ -14,9 +14,6 @@ def invoke_speak_tool(model_id: str, system_prompt: str | list[dict], messages: 
                    allow_agreement=allow_agreement, before_attempt=before_attempt)
     if model_id.startswith("openai/"):
         native_id = model_id.removeprefix("openai/")
-        # Check before spending; an admitted in-flight call must still be metered.
-        if openai_pricing_expired(native_id):
-            raise InferenceError("ExpiredOpenAIPricing", "Model pricing needs review", False)
         try:
             resolve_pricing("openai", native_id)
         except ValueError:

@@ -57,5 +57,6 @@ these tests are not isolated from that provider's spending or quota.
 **Model expansion, 2026-11-28:** GPT-6 Sol and GPT-5.6 Luna, Terra and Sol
 each returned one valid `speak` action through the same native adapter
 (`effort=none`, temperature 0.7, explicit cache boundary). Four short
-synthetic calls cost an estimated $0.00211 combined. This checks request and
+synthetic calls were estimated at $0.00211 combined using the then-configured
+rates (including the Sol promotion), not an invoice. This checks request and
 tool compatibility, not cache hit rates or chat quality for these four models.

@@ -1,7 +1,6 @@
 import json
 import os
 import time
-from datetime import datetime, timezone
 from decimal import Decimal
 from unittest.mock import Mock
 
@@ -10,7 +9,7 @@ import pytest
 from chatroom_api import config, inferencer, mock_dynamo, mock_rds, openai_client, tick_handler
 from chatroom_api.ai_batch import worker
 from chatroom_api.errors import InferenceError
-from chatroom_api.pricing import estimate_cost_usd, openai_pricing_expired, resolve_pricing
+from chatroom_api.pricing import estimate_cost_usd, resolve_pricing
 
 
 def reply(name="speak", args=None, status="completed"):
@@ -47,7 +46,7 @@ def test_actions_and_paid_usage(name, args, status, required, consent, outcome):
     ("gpt-6-sol", ("2", "10", "0.20", "2.50")),
     ("gpt-5.6-luna", ("0.20", "1.20", "0.02", "0.25")),
     ("gpt-5.6-terra", ("2", "12", "0.20", "2.50")),
-    ("gpt-5.6-sol", ("4", "20", "0.40", "5")),
+    ("gpt-5.6-sol", ("5", "30", "0.50", "6.25")),
 ])
 def test_model_rates_stable_prefix_and_isolation(model, rates):
     rate = resolve_pricing("openai", model)
@@ -66,20 +65,14 @@ def test_model_rates_stable_prefix_and_isolation(model, rates):
     assert payload["input"][2] == {"role": "assistant", "content": [{"type": "output_text", "text": "previous public reply"}]}
 
 
-def test_promo_expires_before_dispatch_not_before_metering(monkeypatch):
+def test_sol_dispatch_and_standard_cost(monkeypatch):
     model = "gpt-5.6-sol"
-    assert not openai_pricing_expired(model, datetime(2026, 11, 30, 23, 59, 59, tzinfo=timezone.utc))
-    cutoff = datetime(2026, 12, 1, tzinfo=timezone.utc)
-    assert openai_pricing_expired(model, cutoff)
-    assert not openai_pricing_expired("gpt-6-sol", cutoff)
-    monkeypatch.setattr(inferencer, "openai_pricing_expired", lambda m: openai_pricing_expired(m, cutoff))
-    invoke = Mock()
+    invoke = Mock(return_value={"outcome": "speech"})
     monkeypatch.setattr(openai_client, "invoke", invoke)
-    with pytest.raises(InferenceError) as err:
-        inferencer.invoke_speak_tool("openai/" + model, "system", [])
-    assert err.value.error_type == "ExpiredOpenAIPricing"
-    invoke.assert_not_called()
-    assert estimate_cost_usd("openai", model, 10, 5) == ("openai_gpt-5.6-sol_promo_20261128", Decimal("0.00014"))
+    assert inferencer.invoke_speak_tool("openai/" + model, "system", [])["resolved_model_id"] == model
+    invoke.assert_called_once()
+    assert estimate_cost_usd("openai", model, 100, 10, cache_read_input_tokens=100,
+                             cache_write_input_tokens=100) == ("openai_gpt-5.6-sol_standard_20261128", Decimal("0.001475"))
 
 
 def test_rate_card_and_large_context_boundary():

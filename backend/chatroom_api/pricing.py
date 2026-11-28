@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 
@@ -341,22 +340,16 @@ _register(
 
 
 # Standard global Responses API: rate version, input, output, cache read, 30m write.
+# Cost = reported tokens by bucket x non-promotional unit rates. Differences from
+# the provider bill during promotions or after price changes are accepted.
 _OPENAI_RATES = {
     "gpt-6-luna": ("standard_20261122", "0.10", "0.50", "0.01", "0.125"),
     "gpt-6.1-terra": ("standard_20261122", "1.00", "5.00", "0.05", "1.25"),
     "gpt-6-sol": ("standard_20261128", "2", "10", "0.20", "2.50"),
     "gpt-5.6-luna": ("standard_20261128", "0.20", "1.20", "0.02", "0.25"),
     "gpt-5.6-terra": ("standard_20261128", "2", "12", "0.20", "2.50"),
-    "gpt-5.6-sol": ("promo_20261128", "4", "20", "0.40", "5"),
+    "gpt-5.6-sol": ("standard_20261128", "5", "30", "0.50", "6.25"),
 }
-
-# Our UTC dispatch cutoff, not a claim about the provider's billing timezone.
-_PROMO_END = {"gpt-5.6-sol": datetime(2026, 12, 1, tzinfo=timezone.utc)}
-
-
-def openai_pricing_expired(model_id: str, at: datetime | None = None) -> bool:
-    end = _PROMO_END.get(model_id)
-    return end is not None and (at or datetime.now(timezone.utc)) >= end
 
 
 def _unknown_pricing_key(provider: str, model_id: str) -> str:

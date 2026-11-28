@@ -94,10 +94,8 @@ or replaying a model call to repair accounting.
 - **1.1 model policy:** GPT-6 Luna/Sol, GPT-6.1 Terra, and GPT-5.6
   Luna/Terra/Sol all run with explicit `reasoning.effort=none`. Room and
   persona models use the same request and billing path. Do not enable
-  reasoning-only models in this release. GPT-5.6 Sol has a promotional rate
-  through Nov 30: our dispatch cutoff is 2026-12-01 00:00 UTC. Verify the
-  replacement rate, version the rate card and update both editors before
-  re-enabling it. In-flight responses are still metered at the admitted rate.
+  reasoning-only models in this release. Pricing changes do not affect model
+  availability; see [cost estimation](./token-usage-and-billing-design.md#reconciliation-notes).
 - **Next phase:** design reasoning enablement and management across OpenAI,
   Bedrock and native Anthropic together: model capabilities, per-room defaults
   and persona overrides, sampling compatibility, latency, token budgets and
@@ -120,8 +118,7 @@ or replaying a model call to repair accounting.
 [Responses prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching),
 [Luna pricing](https://developers.openai.com/api/docs/models/gpt-6-luna),
 [Terra pricing](https://developers.openai.com/api/docs/models/gpt-6.1-terra),
-[standard rate card](https://developers.openai.com/api/docs/pricing),
-[GPT-5.6 Sol promotion](https://developers.openai.com/api/docs/models/gpt-5.6-sol).
+[standard rate card](https://developers.openai.com/api/docs/pricing).
 
 ### Release gates for 1.1
 
