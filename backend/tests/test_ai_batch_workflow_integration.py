@@ -107,7 +107,7 @@ def runtime(monkeypatch):
 
         monkeypatch.setattr(worker, "invoke_speak_tool", infer)
         monkeypatch.setattr(worker, "credits_allow", lambda _: True)
-        monkeypatch.setattr(worker, "record_bedrock_usage", lambda **kwargs: usage.append(kwargs))
+        monkeypatch.setattr(worker, "record_inference_usage", lambda **kwargs: usage.append(kwargs))
         yield SimpleNamespace(ddb=ddb, batch=batch, calls=calls, usage=usage, clock=clock, infer=infer)
 
 

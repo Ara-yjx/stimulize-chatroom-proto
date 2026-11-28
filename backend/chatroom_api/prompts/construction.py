@@ -136,6 +136,10 @@ def supports_bedrock_prompt_cache(model_id: str) -> bool:
     return base_bedrock_model_id(model_id) in BEDROCK_PROMPT_CACHE_MODEL_IDS
 
 
+def uses_stable_prefix(model_id: str) -> bool:
+    return model_id.startswith("openai/") or supports_bedrock_prompt_cache(model_id)
+
+
 def build_system_prompt(
     mode: str,
     chatroom_setting: dict,
@@ -176,7 +180,7 @@ def build_bedrock_system_blocks(
     participant_nicknames: list[str] | None = None,
     require_response: bool = False,
 ) -> list[dict]:
-    if not supports_bedrock_prompt_cache(model_id):
+    if not uses_stable_prefix(model_id):
         return [{
             "text": build_system_prompt(
                 mode,
