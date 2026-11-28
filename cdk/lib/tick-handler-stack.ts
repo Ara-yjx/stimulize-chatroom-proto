@@ -11,6 +11,7 @@ import { Construct } from "constructs";
 import { backendPythonCode } from "./backend-code";
 import { ChatroomServiceMode } from "./chatroom-service-mode";
 import { configureChatroomCredits } from "./chatroom-credits";
+import { configureNativeOpenAI } from "./native-openai";
 
 export interface TickHandlerStackProps extends StackProps {
   conversationTable: dynamodb.ITable;
@@ -130,5 +131,6 @@ export class TickHandlerStack extends Stack {
     jwtSecret.grantRead(this.lambdaFunction);
     adminToken.grantRead(this.lambdaFunction);
     rdsSecret?.grantRead(this.lambdaFunction);
+    configureNativeOpenAI(this, this.lambdaFunction, true);
   }
 }

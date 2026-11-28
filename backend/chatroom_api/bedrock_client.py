@@ -52,14 +52,7 @@ AUTO_SPEAK_MODEL_IDS = frozenset({
 })
 
 
-class BedrockInferenceError(Exception):
-    """Raised when Bedrock inference fails after retries."""
-
-    def __init__(self, error_type: str, message: str, retryable: bool):
-        self.error_type = error_type
-        self.message = message
-        self.retryable = retryable
-        super().__init__(f"[{error_type}] {message}")
+from chatroom_api.errors import InferenceError as BedrockInferenceError
 
 
 def _get_client():
@@ -223,7 +216,6 @@ def _speak_result(response: dict, *, require_message: bool, max_messages: int,
         'output_tokens': usage.get('outputTokens', 0),
         'cache_read_input_tokens': usage.get('cacheReadInputTokens', 0),
         'cache_write_input_tokens': usage.get('cacheWriteInputTokens', 0),
-        'raw_response': response,
     }
 
 
@@ -233,7 +225,7 @@ def log_speak_result(result: dict, model_id: str, *, conversation_id: str,
         return
     # Specific diagnostics without research prompts, history or model text.
     logger.warning(
-        'Bedrock output: error=%s truncated=%s model=%s conversation=%s ai=%s '
+        'Inference output: error=%s truncated=%s model=%s conversation=%s ai=%s '
         'request_id=%s stop_reason=%s input_tokens=%s output_tokens=%s recovery_attempt=%s',
         result.get('output_error') or 'none', bool(result.get('truncated')), model_id,
         conversation_id, ai_participant_id, result.get('request_id'), result.get('stop_reason'),
@@ -266,7 +258,6 @@ def invoke_speak_tool(
             "output_tokens": int,
             "cache_read_input_tokens": int,
             "cache_write_input_tokens": int,
-            "raw_response": dict,    # the full Bedrock response, for audit
         }
 
     Raises: BedrockInferenceError on failure.

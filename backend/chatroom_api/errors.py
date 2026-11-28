@@ -23,3 +23,14 @@ class LobbyAbortedException(Exception):
     def __init__(self, conversation_id: str):
         self.conversation_id = conversation_id
         super().__init__(f"Lobby aborted for conversation {conversation_id}")
+
+
+class InferenceError(Exception):
+    """A classified provider failure without a publishable action."""
+
+    def __init__(self, error_type: str, message: str, retryable: bool, request_id=None):
+        self.error_type = error_type
+        self.message = message
+        self.retryable = retryable
+        self.request_id = request_id
+        super().__init__(f"[{error_type}] {message}")

@@ -16,17 +16,18 @@ from chatroom_api.ai_batch.contracts import (
 )
 from chatroom_api.ai_batch.scheduler import candidates_for_turn, forced_candidate, next_decision
 from chatroom_api.ai_batch.completion import InferenceDecision, early_completion_enabled, limit_reason
-from chatroom_api.bedrock_client import BedrockInferenceError, invoke_speak_tool, log_speak_result
+from chatroom_api.bedrock_client import BedrockInferenceError, log_speak_result
+from chatroom_api.inferencer import invoke_speak_tool
 from chatroom_api.conversation import build_bedrock_messages
 from chatroom_api.diagnostics import is_inference_diagnostic
 from chatroom_api.prompt_attachments import attach_for_inference
-from chatroom_api.inference_usage import credits_allow, record_bedrock_usage
+from chatroom_api.inference_usage import credits_allow, record_inference_usage
 from chatroom_api.participants import participant_id
 from chatroom_api.prompts.construction import (
     build_bedrock_cache_prefix_message,
     build_bedrock_system_blocks,
     prepend_cache_prefix_message,
-    supports_bedrock_prompt_cache,
+    uses_stable_prefix,
 )
 from chatroom_api.settings import normalize_temperature
 
@@ -143,7 +144,7 @@ def _build_request(
     # This request-only frame is not a participant message or a consent signal.
     if messages and messages[0]['role'] == 'assistant':
         messages = [{'role': 'user', 'content': [{'text': 'The discussion so far follows.'}]}, *messages]
-    if supports_bedrock_prompt_cache(model_id):
+    if uses_stable_prefix(model_id):
         prefix = build_bedrock_cache_prefix_message(
             "ai_only",
             setting,
@@ -216,7 +217,7 @@ def _invoke_candidate_once(
         for message in (result.get("messages") or [])
         if str(message).strip()
     ]
-    record_bedrock_usage(
+    record_inference_usage(
         usage_event_id=invocation_id,
         owner_id=owner_id,
         chatroom_id=str(batch["chatroom_id"]),

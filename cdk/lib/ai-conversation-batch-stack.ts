@@ -22,6 +22,7 @@ import { Construct } from "constructs";
 import { backendPythonCode } from "./backend-code";
 import { conversationWorkflow, conversationRecovery } from "./ai-conversation-workflow";
 import { configureChatroomCredits } from "./chatroom-credits";
+import { configureNativeOpenAI } from "./native-openai";
 
 export interface AiConversationBatchStackProps extends StackProps {
   conversationTable: dynamodb.ITable;
@@ -203,6 +204,7 @@ export class AiConversationBatchStack extends Stack {
       resources: ["*"],
     }));
     rdsSecret?.grantRead(this.worker);
+    configureNativeOpenAI(this, this.worker);
 
     const workflowRole = new iam.Role(this, "ConversationWorkflowRole", {
       assumedBy: new iam.ServicePrincipal("states.amazonaws.com"),

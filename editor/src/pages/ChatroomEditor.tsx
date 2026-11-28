@@ -230,6 +230,14 @@ function PersonaListEditor({
 }
 
 const MODEL_GROUPS: { label: string; options: ModelOption[] }[] = [
+  ...(import.meta.env.VITE_NATIVE_OPENAI === 'true' ? [{ label: 'OpenAI (native API)', options: [
+    { label: 'GPT-6 Luna', value: 'openai/gpt-6-luna', supportsPromptCaching: true },
+    { label: 'GPT-6.1 Terra', value: 'openai/gpt-6.1-terra', supportsPromptCaching: true },
+    { label: 'GPT-6 Sol', value: 'openai/gpt-6-sol', supportsPromptCaching: true },
+    { label: 'GPT-5.6 Luna', value: 'openai/gpt-5.6-luna', supportsPromptCaching: true },
+    { label: 'GPT-5.6 Terra', value: 'openai/gpt-5.6-terra', supportsPromptCaching: true },
+    { label: 'GPT-5.6 Sol', value: 'openai/gpt-5.6-sol', supportsPromptCaching: true },
+  ] }] : []),
   { label: 'Anthropic', options: [
     { label: 'Claude Sonnet 4.6', value: 'global.anthropic.claude-sonnet-4-6', supportsPromptCaching: true },
     { label: 'Claude Sonnet 4.5', value: 'global.anthropic.claude-sonnet-4-5-20250929-v1:0', supportsPromptCaching: true },

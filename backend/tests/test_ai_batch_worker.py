@@ -13,7 +13,7 @@ def test_output_recovery_is_bounded_and_accounts_for_every_call(monkeypatch, err
     monkeypatch.setattr(worker, 'invoke_speak_tool', lambda *a, **kw: {
         'messages': [], 'output_error': error, 'output_tokens': 512})
     usage = []
-    monkeypatch.setattr(worker, 'record_bedrock_usage', lambda **kw: usage.append(kw))
+    monkeypatch.setattr(worker, 'record_inference_usage', lambda **kw: usage.append(kw))
     with pytest.raises(BedrockInferenceError, match=error):
         worker._invoke_candidate(_batch(), _conversation(), _participants(2)[0], [],
                                  require_message=True, attempt=1)
@@ -28,7 +28,7 @@ def test_usable_truncated_speech_is_not_retried(monkeypatch):
     monkeypatch.setattr(worker, 'invoke_speak_tool', lambda *a, **kw: {
         'messages': ['unfinished but usable'], 'truncated': True, 'output_tokens': 512})
     usage = []
-    monkeypatch.setattr(worker, 'record_bedrock_usage', lambda **kw: usage.append(kw))
+    monkeypatch.setattr(worker, 'record_inference_usage', lambda **kw: usage.append(kw))
     assert worker._invoke_candidate(_batch(), _conversation(), _participants(2)[0], [],
                                    require_message=True, attempt=1).message == 'unfinished but usable'
     assert len(usage) == 1
@@ -42,7 +42,7 @@ def test_empty_truncation_can_recover_once(monkeypatch):
                     {'messages': ['recovered']}])
     monkeypatch.setattr(worker, 'invoke_speak_tool', lambda *a, **kw: next(results))
     usage = []
-    monkeypatch.setattr(worker, 'record_bedrock_usage', lambda **kw: usage.append(kw))
+    monkeypatch.setattr(worker, 'record_inference_usage', lambda **kw: usage.append(kw))
     assert worker._invoke_candidate(_batch(), _conversation(), _participants(2)[0], [],
                                    require_message=True, attempt=1).message == 'recovered'
     assert [u['extra_raw_usage']['recovery_attempt'] for u in usage] == [0, 1]
@@ -195,7 +195,7 @@ def test_message_length_is_prompt_only_without_correction(monkeypatch, guidance)
     monkeypatch.setattr(worker, 'credits_allow', lambda _: True)
     monkeypatch.setattr(worker, '_build_request', lambda *a, **kw: ('model', 0.7, [], []))
     monkeypatch.setattr(worker.store, 'now_ms', lambda: 1000)
-    monkeypatch.setattr(worker, 'record_bedrock_usage', lambda **kw: None)
+    monkeypatch.setattr(worker, 'record_inference_usage', lambda **kw: None)
     def invoke(*args, **kwargs):
         calls.append(kwargs)
         return {'messages': ['This message deliberately exceeds the suggested length.']}
@@ -211,7 +211,7 @@ def test_progress_is_dynamic_after_cache_and_absent_guidance_is_omitted(monkeypa
     import json
     monkeypatch.setattr(worker, 'build_bedrock_system_blocks', lambda *a, **kw: [{'text': 'static'}])
     monkeypatch.setattr(worker, 'build_bedrock_messages', lambda *a, **kw: [])
-    monkeypatch.setattr(worker, 'supports_bedrock_prompt_cache', lambda _: True)
+    monkeypatch.setattr(worker, 'uses_stable_prefix', lambda _: True)
     monkeypatch.setattr(worker, 'build_bedrock_cache_prefix_message', lambda *a, **kw: {
         'role': 'user', 'content': [{'text': 'cached rules'}, {'cachePoint': {'type': 'default'}}]})
     monkeypatch.setattr(worker, 'attach_for_inference', lambda messages, *a: messages)

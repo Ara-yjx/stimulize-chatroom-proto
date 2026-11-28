@@ -31,9 +31,9 @@ from chatroom_api.diagnostics import is_inference_diagnostic
 from chatroom_api._providers import get_event_store_provider
 from chatroom_api.bedrock_client import (
     BedrockInferenceError,
-    invoke_speak_tool,
     log_speak_result,
 )
+from chatroom_api.inferencer import invoke_speak_tool
 from chatroom_api.constants import (
     IDLE_FOLLOW_UP_AFTER_MS,
     MIN_SILENCE_MS,
@@ -44,10 +44,9 @@ from chatroom_api.conversation import build_bedrock_messages
 from chatroom_api.cursors import decode_cursor, InvalidCursorError
 from chatroom_api.delays import pick_delays_ms
 from chatroom_api.gate import run_gate
-from chatroom_api.inference_usage import credits_allow
+from chatroom_api.inference_usage import credits_allow, record_inference_usage
 from chatroom_api.event_store import ConditionalWriteFailed
 from chatroom_api.participants import event_author_id, participant_id
-from chatroom_api.pricing import estimate_cost_usd, is_unknown_pricing_key
 from chatroom_api.prompts.construction import (
     base_bedrock_model_id as _base_bedrock_model_id,
     build_additional_prompt_block as _build_additional_prompt_block,
@@ -59,6 +58,7 @@ from chatroom_api.prompts.construction import (
     build_static_prefix_block as _build_static_prefix_block,
     build_system_prompt as _build_system_prompt,
     prepend_cache_prefix_message as _prepend_cache_prefix_message,
+    uses_stable_prefix,
     supports_bedrock_prompt_cache as _supports_bedrock_prompt_cache,
 )
 from chatroom_api.settings import (
@@ -104,7 +104,7 @@ def _invoke_with_model_fallback(
             temperature=temperature,
             require_message=require_message,
         )
-        result["resolved_model_id"] = model_id
+        result.setdefault("resolved_model_id", model_id)
         return result
     except BedrockInferenceError as err:
         if err.error_type != "ResourceNotFoundException" or model_id == _DEFAULT_MODEL_ID:
@@ -622,9 +622,11 @@ def _handle_owned_tick(conversation_id: str, tick_id: str, now_ms: int) -> dict:
     temperature = normalize_temperature(
         (candidate_participant or {}).get("temperature"),
         default=normalize_temperature(chatroom_setting.get("temperature"), default=0.7),
-    ) or 0.7
+    )
+    if temperature is None:
+        temperature = 0.7
     completed_history_block = None
-    if _supports_bedrock_prompt_cache(model_id) and completed_events:
+    if uses_stable_prefix(model_id) and completed_events:
         bedrock_runtime_conv = {**runtime_conv, "events": current_episode_events}
         history_block = _render_history_block(bedrock_runtime_conv, now_ms)
         completed_history_block = _render_stable_history_block(completed_events)
@@ -641,7 +643,7 @@ def _handle_owned_tick(conversation_id: str, tick_id: str, now_ms: int) -> dict:
         participant_nicknames=participant_nicknames,
         require_response=require_response,
     )
-    if _supports_bedrock_prompt_cache(model_id):
+    if uses_stable_prefix(model_id):
         prefix_message = _build_bedrock_cache_prefix_message(
             mode,
             chatroom_setting,
@@ -694,6 +696,7 @@ def _handle_owned_tick(conversation_id: str, tick_id: str, now_ms: int) -> dict:
             bedrock_messages = (bedrock_messages or []) + [trigger]
 
     def record_inference_error(err):
+        error_status = "inference_error" if model_id.startswith("openai/") else "bedrock_error"
         tick_state = {
             **states.get(candidate_session_id, {}),
             "last_completed_tick_id": uuid4().hex,
@@ -743,11 +746,11 @@ def _handle_owned_tick(conversation_id: str, tick_id: str, now_ms: int) -> dict:
             return {"status": "dropped_stale_tick"}
         _log_tick(
             conversation_id,
-            "bedrock_error",
+            error_status,
             ai_participant_id=candidate_session_id,
             error=err.error_type,
         )
-        return {"status": "bedrock_error", "error_type": err.error_type}
+        return {"status": error_status, "error_type": err.error_type}
 
     try:
         bedrock_messages = attach_for_inference(bedrock_messages, chatroom_setting, candidate_participant or {})
@@ -773,69 +776,21 @@ def _handle_owned_tick(conversation_id: str, tick_id: str, now_ms: int) -> dict:
     resolved_model_id = result.get("resolved_model_id") or model_id
     log_speak_result(result, resolved_model_id, conversation_id=conversation_id,
                      ai_participant_id=candidate_session_id)
-    provider = "bedrock"
 
     usage_event_id = f"{conversation_id}:{now_ms}:{candidate_session_id}"
     try:
         if owner_id is None:
             logger.warning("tick: owner_id missing for chatroom %s; skipping usage write", chatroom_id)
         else:
-            pricing_key, estimated_cost_usd = estimate_cost_usd(
-                provider,
-                resolved_model_id,
-                input_tokens,
-                output_tokens,
-                cache_read_input_tokens=cache_read_input_tokens,
-                cache_write_input_tokens=cache_write_input_tokens,
-                allow_unknown=True,
+            record_inference_usage(
+                rds=rds, usage_event_id=usage_event_id, owner_id=owner_id,
+                chatroom_id=chatroom_id, conversation_id=conversation_id,
+                ai_participant_id=candidate_session_id, model_id=resolved_model_id,
+                result=result, invoked_at_ms=now_ms,
+                extra_raw_usage={"messages_count": len(messages), "output_error": result.get("output_error"),
+                                 "stop_reason": result.get("stop_reason"), "truncated": bool(result.get("truncated")),
+                                 "temperature": temperature},
             )
-            pricing_estimated = not is_unknown_pricing_key(pricing_key)
-            if not pricing_estimated:
-                logger.warning(
-                    "tick: unknown pricing for provider=%s model_id=%s; writing token usage with zero estimated cost",
-                    provider,
-                    resolved_model_id,
-                )
-            rds.write_usage(
-                usage_event_id=usage_event_id,
-                owner_id=owner_id,
-                chatroom_id=chatroom_id,
-                conversation_id=conversation_id,
-                session_id=candidate_session_id,
-                provider=provider,
-                model_id=resolved_model_id,
-                pricing_key=pricing_key,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                estimated_cost_usd=estimated_cost_usd,
-                invoked_at=datetime.fromtimestamp(now_ms / 1000, timezone.utc),
-                raw_usage_json={
-                    "bedrock_invoked": True,
-                    "messages_count": len(messages),
-                    "output_error": result.get("output_error"),
-                    "stop_reason": result.get("stop_reason"),
-                    "truncated": bool(result.get("truncated")),
-                    "cache_read_input_tokens": cache_read_input_tokens,
-                "cache_write_input_tokens": cache_write_input_tokens,
-                "temperature": temperature,
-                "pricing_estimated": pricing_estimated,
-            },
-            )
-            if config.STIMULIZE_API_URL:
-                try:
-                    credits_client.debit_usage(
-                        owner_id=owner_id,
-                        usage_event_id=usage_event_id,
-                        estimated_cost_usd=estimated_cost_usd,
-                        chatroom_id=chatroom_id,
-                        conversation_id=conversation_id,
-                    )
-                except Exception as debit_exc:
-                    logger.warning(
-                        "tick: credit debit failed for conversation %s: %s",
-                        conversation_id,
-                        debit_exc,
-                    )
     except Exception as usage_exc:
         logger.warning("tick: usage write failed for conversation %s: %s", conversation_id, usage_exc)
 

@@ -31,7 +31,7 @@ def test_export_includes_only_completed_conversations(monkeypatch, reason, foote
             return {
                 "status": "completed",
                 'completion_reason': reason,
-                "participants": [{"nickname": "AI", "internal_name": "condition", "avatar": {"emojiText": "legacy"}}],
+                "participants": [{"nickname": "AI", "private_note": "private-marker", "internal_name": "condition", "avatar": {"emojiText": "legacy"}}],
             }
         return {"status": "failed"}
 
@@ -42,7 +42,10 @@ def test_export_includes_only_completed_conversations(monkeypatch, reason, foote
         "sender": "AI",
         "internal_name": "condition",
         "content": "hello",
+        "provider_output": "private-marker",
         "avatar": {"emojiText": "legacy"},
+    }, {
+        "type": "message", "audience": "participant", "content": "private-marker",
     }, {
         "type": "system", "subtype": "inference_error",
         "content": "Chatroom server error: missing_tool_call", "timestamp": 2,
@@ -67,6 +70,7 @@ def test_export_includes_only_completed_conversations(monkeypatch, reason, foote
         assert 'missing_tool_call' not in archive.read("conversations/0001.json").decode()
         assert 'avatar' not in saved_conversation['participants'][0]
         assert 'avatar' not in saved_conversation['events'][0]
+        assert "private-marker" not in json.dumps(saved_conversation)
         saved_timestamp = saved_conversation["events"][0]["timestamp"]
         assert saved_timestamp == 1789147117914
         assert isinstance(saved_timestamp, int)

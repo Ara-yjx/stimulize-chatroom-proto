@@ -5,7 +5,7 @@ Status: design target. Current implementation is simpler; see "Current gap".
 ## Goals
 
 - Record one row per billable model invocation.
-- Support Bedrock now, and direct OpenAI / Anthropic API-key inference later.
+- Support Bedrock and native OpenAI (1.1); native Anthropic is deferred.
 - Keep cross-provider aggregation simple: per user, chatroom, model, hour/day/week/month.
 - Preserve provider-native usage payloads for debugging and bill reconciliation.
 - Store write-time estimated cost so historical rows do not silently reprice when vendor rates change.
@@ -25,7 +25,12 @@ Current persisted columns:
 - `currency`
 - `raw_usage_json`
 
-The runtime already reads Bedrock cache fields and includes cache read/write cost in `estimated_cost_usd`. However, cache token counts are only preserved in `raw_usage_json`; they are not first-class query columns yet. This makes the existing usage API useful for current totals, but weak for explaining why recorded cost differs from visible input/output token totals.
+The 1.1 candidate keeps the deployed schema. For both Bedrock and OpenAI it
+stores ordinary input in `input_tokens`, inclusive output in `output_tokens`,
+and cache reads/writes in `raw_usage_json`. Room, user and batch reports sum
+these into inclusive input/total counts without repricing historical USD.
+The current ledger rounds each invocation to integer micro-USD; compare against
+the sum of per-row rounded amounts, not the rounded sum of USD.
 
 Future implementation should add the normalized columns below. Until then, the current schema remains the deployed source of truth.
 
@@ -167,6 +172,7 @@ Responses API style:
 input_tokens
 output_tokens
 input_tokens_details.cached_tokens
+input_tokens_details.cache_write_tokens
 output_tokens_details.reasoning_tokens
 ```
 
@@ -182,14 +188,17 @@ completion_tokens_details.reasoning_tokens
 Mapping:
 
 ```text
-input_uncached_tokens    = input_tokens - cached_tokens
+input_uncached_tokens    = input_tokens - cached_tokens - cache_write_tokens
 input_cached_read_tokens = cached_tokens
-input_cache_write_tokens = 0
+input_cache_write_tokens = cache_write_tokens
 output_tokens            = output_tokens
 output_reasoning_tokens  = reasoning_tokens
 ```
 
-OpenAI does not expose a separate cache-write token bucket for normal prompt caching. Keep the provider-native object in `raw_usage_json` in case this changes.
+Stage 1.1 uses Responses. Missing cache buckets count as zero. Output already includes
+reasoning; never add reasoning tokens to charged or displayed totals a second time.
+Usage metadata may include counts, reported model and request ID, not provider content.
+See the [release gates](./feat-inferencer.md#release-gates-for-11).
 
 ### Anthropic API
 
@@ -395,7 +404,9 @@ These should be proactive app-side controls, not AWS Budget alerts.
 
 ## Reconciliation notes
 
-Recorded cost is an estimate, not guaranteed invoice truth.
+We estimate cost at write time using reported tokens in each bucket multiplied by
+its non-promotional unit price. We accept differences from the provider bill due
+to promotions or price changes; they do not suspend inference.
 
 Expected gaps:
 

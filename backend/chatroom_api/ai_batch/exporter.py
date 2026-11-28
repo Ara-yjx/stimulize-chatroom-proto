@@ -33,6 +33,20 @@ def _json_default(value):
     return str(value)
 
 
+# Archive schemas are opt-in: a future private participant or event field
+# must not become researcher-visible simply because it was persisted.
+_PARTICIPANT_FIELDS = ("ai_participant_id", "session_id", "nickname", "role", "persona",
+                       "model_id", "temperature", "internal_name", "prompt_attachment_ids")
+_EVENT_FIELDS = ("type", "subtype", "sender", "role", "content", "internal_name", "timestamp",
+                 "created_at", "authored_at", "ai_participant_id", "conversation_id", "event_key",
+                 "event_id", "event_stream", "audience", "schema_version", "batch_job_id",
+                 "turn_number", "turn_write_id", "session_id")
+
+
+def _project(record, fields):
+    return {field: record[field] for field in fields if field in record}
+
+
 def _render_text(events: list[dict]) -> str:
     lines = []
     for event in events:
@@ -64,10 +78,11 @@ def build_export_archive(batch: dict) -> tuple[bytes, dict]:
                     "status": (conversation or {}).get("status", "missing"),
                 })
                 continue
-            # Legacy batch records may contain avatars; omit them without rewriting history.
-            events = [{k: v for k, v in event.items() if k != "avatar"}
+            events = [_project(event, _EVENT_FIELDS)
                       for event in store.query_history(conv_id)
-                      if not is_inference_diagnostic(event)]
+                      if event.get("type") in {"system", "message"}
+                      and event.get("audience", "conversation") == "conversation"
+                      and not is_inference_diagnostic(event)]
             prefix = f"conversations/{index + 1:04d}"
             archive.writestr(
                 f"{prefix}.json",
@@ -75,7 +90,7 @@ def build_export_archive(batch: dict) -> tuple[bytes, dict]:
                     {
                         "batch_index": index,
                         "conversation_id": conv_id,
-                        "participants": [{k: v for k, v in participant.items() if k != "avatar"}
+                        "participants": [_project(participant, _PARTICIPANT_FIELDS)
                                          for participant in conversation.get("participants", [])],
                         "events": events,
                         "completion_reason": conversation.get('completion_reason'),

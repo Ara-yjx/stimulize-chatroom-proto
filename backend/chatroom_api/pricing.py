@@ -339,6 +339,19 @@ _register(
 )
 
 
+# Standard global Responses API: rate version, input, output, cache read, 30m write.
+# Cost = reported tokens by bucket x non-promotional unit rates. Differences from
+# the provider bill during promotions or after price changes are accepted.
+_OPENAI_RATES = {
+    "gpt-6-luna": ("standard_20261122", "0.10", "0.50", "0.01", "0.125"),
+    "gpt-6.1-terra": ("standard_20261122", "1.00", "5.00", "0.05", "1.25"),
+    "gpt-6-sol": ("standard_20261128", "2", "10", "0.20", "2.50"),
+    "gpt-5.6-luna": ("standard_20261128", "0.20", "1.20", "0.02", "0.25"),
+    "gpt-5.6-terra": ("standard_20261128", "2", "12", "0.20", "2.50"),
+    "gpt-5.6-sol": ("standard_20261128", "5", "30", "0.50", "6.25"),
+}
+
+
 def _unknown_pricing_key(provider: str, model_id: str) -> str:
     return f"{_UNKNOWN_PRICING_PREFIX}{provider}:{model_id}"
 
@@ -348,6 +361,9 @@ def is_unknown_pricing_key(pricing_key: str) -> bool:
 
 
 def resolve_pricing(provider: str, model_id: str) -> PricingRecord:
+    if provider == "openai" and model_id in _OPENAI_RATES:
+        version, *rates = _OPENAI_RATES[model_id]
+        return PricingRecord(provider, f"openai_{model_id}_{version}", *map(Decimal, rates))
     if provider != "bedrock":
         raise ValueError(f"Unsupported provider for pricing: {provider}")
 
@@ -382,8 +398,11 @@ def estimate_cost_usd(
     cache_write_cost = (
         Decimal(int(cache_write_input_tokens)) * pricing.cache_write_input_per_million_usd
     ) / _ONE_MILLION
-    total_cost = (input_cost + output_cost + cache_read_cost + cache_write_cost).quantize(
+    long_context = provider == "openai" and input_tokens + cache_read_input_tokens + cache_write_input_tokens > 272_000
+    inputs = input_cost + cache_read_cost + cache_write_cost
+    total_cost = (inputs * (2 if long_context else 1)
+                  + output_cost * (Decimal("1.5") if long_context else 1)).quantize(
         _USD_SCALE,
         rounding=ROUND_HALF_UP,
     )
-    return pricing.pricing_key, total_cost
+    return pricing.pricing_key + ("_long" if long_context else ""), total_cost
